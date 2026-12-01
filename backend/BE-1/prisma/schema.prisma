@@ -1,0 +1,252 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  MANAGER
+  TEAM_LEAD
+  INTERN
+  EMPLOYEE
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+model Department {
+  id          String  @id @default(uuid())
+  name        String  @unique
+  description String?
+
+  users User[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model User {
+  id         String @id @default(uuid())
+  employeeId String @unique
+  firstName  String
+  lastName   String
+  email      String @unique
+  password   String
+
+  role   UserRole   @default(INTERN)
+  status UserStatus @default(ACTIVE)
+
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+
+  // Tasks
+  tasksAssigned Task[] @relation("AssignedTasks")
+  tasksCreated  Task[] @relation("CreatedTasks")
+
+  // Submissions
+  submissions         Submission[] @relation("UserSubmissions")
+  reviewedSubmissions Submission[] @relation("ReviewedSubmissions")
+
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  performanceScores PerformanceScore[] @relation("ScoredUser")
+  scoresGenerated   PerformanceScore[] @relation("ScoreGenerator")
+  auditLogs         AuditLog[]
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TaskStatus {
+  ASSIGNED
+  IN_PROGRESS
+  SUBMITTED
+  UNDER_REVIEW
+  REVISION_REQUIRED
+  APPROVED
+  REJECTED
+}
+
+enum SubmissionStatus {
+  PENDING
+  APPROVED
+  REVISION_REQUIRED
+  REJECTED
+}
+
+model Task {
+  id          String  @id @default(uuid())
+  title       String
+  description String?
+
+  priority TaskPriority @default(MEDIUM)
+  status   TaskStatus   @default(ASSIGNED)
+
+  deadline    DateTime
+  completedAt DateTime?
+
+  // Assigned employee/intern
+  assignedToId String
+  assignedTo   User   @relation("AssignedTasks", fields: [assignedToId], references: [id])
+
+  // Person who created the task
+  createdById String
+  createdBy   User   @relation("CreatedTasks", fields: [createdById], references: [id])
+
+  // Submission history
+  submissions Submission[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([assignedToId])
+  @@index([createdById])
+  @@index([status])
+  @@index([deadline])
+}
+
+model Submission {
+  id String @id @default(uuid())
+
+  taskId String
+  task   Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  submittedById String
+  submittedBy   User   @relation("UserSubmissions", fields: [submittedById], references: [id])
+
+  reviewedById String?
+  reviewedBy   User?   @relation("ReviewedSubmissions", fields: [reviewedById], references: [id])
+
+  submissionUrl String?
+  remarks       String?
+  feedback      String?
+
+  status         SubmissionStatus @default(PENDING)
+  revisionNumber Int              @default(1)
+
+  submittedAt DateTime  @default(now())
+  reviewedAt  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([taskId])
+  @@index([submittedById])
+  @@index([status])
+}
+
+model PerformanceScore {
+  id String @id @default(uuid())
+
+  userId String
+  user   User   @relation("ScoredUser", fields: [userId], references: [id])
+
+  generatedById String?
+  generatedBy   User?   @relation("ScoreGenerator", fields: [generatedById], references: [id])
+
+  // Overall score
+  totalScore Float
+
+  // Individual scoring components
+  timeScore       Float?
+  accuracyScore   Float?
+  efficiencyScore Float?
+  hoursScore      Float?
+
+  // Weight configuration used
+  timeWeight       Float @default(35)
+  accuracyWeight   Float @default(25)
+  efficiencyWeight Float @default(30)
+  hoursWeight      Float @default(10)
+
+  // Number of tasks considered
+  sampleSize Int @default(0)
+
+  status ScoreStatus @default(DRAFT)
+
+  // Explain how the score was calculated
+  breakdown Json?
+
+  periodStart DateTime
+  periodEnd   DateTime
+
+  generatedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@index([periodStart, periodEnd])
+}
+
+enum ScoreStatus {
+  DRAFT
+  FINALIZED
+  UNDER_REVIEW
+  CORRECTED
+}
+
+enum AuditAction {
+  USER_CREATED
+  USER_UPDATED
+  USER_DEACTIVATED
+  LOGIN
+  LOGOUT
+  TASK_CREATED
+  TASK_ASSIGNED
+  TASK_UPDATED
+  TASK_SUBMITTED
+  TASK_REVIEWED
+  SCORE_GENERATED
+  SCORE_CORRECTED
+  JD_UPDATED
+  KRA_UPDATED
+  PERMISSION_CHANGED
+}
+
+enum AuditEntity {
+  USER
+  DEPARTMENT
+  TASK
+  SUBMISSION
+  PERFORMANCE_SCORE
+  JD
+  KRA
+  SYSTEM
+}
+
+model AuditLog {
+  id String @id @default(uuid())
+
+  actorId String?
+  actor   User?   @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  action AuditAction
+  entity AuditEntity
+
+  entityId String?
+
+  description String?
+  metadata    Json?
+
+  ipAddress String?
+  userAgent String?
+
+  createdAt DateTime @default(now())
+
+  @@index([actorId])
+  @@index([action])
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
