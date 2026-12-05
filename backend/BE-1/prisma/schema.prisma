@@ -60,6 +60,7 @@ model User {
   performanceScores PerformanceScore[] @relation("ScoredUser")
   scoresGenerated   PerformanceScore[] @relation("ScoreGenerator")
   auditLogs         AuditLog[]
+  refreshTokenHash  String?
 }
 
 enum TaskPriority {
